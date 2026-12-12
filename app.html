@@ -1,3 +1,31 @@
+
+Ir para o arquivo
+t
+T
+app.html
+cozinha.html
+enfermagem.html
+estoque.html
+farmacia-morador.html
+farmacia.html
+inicio.html
+lavanderia.html
+moradores.html
+painel.html
+secretaria.html
+Vila de Estoque
+/app.html
+villageviverbem-cloud
+villageviverbem-cloud
+Adicionar arquivos via upload
+27e979f
+ · 
+3 meses atrás
+
+Código
+
+Culpa
+4363 linhas (4152 loc) · 270 KB
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -246,13 +274,16 @@
       const hojeSP = new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
       const norm2 = s => String(s||'').trim().toLowerCase();
       const setNaoAberta = ['resolvida','resolvido','fechada','fechado','concluida','concluída'];
-      const [produtos, intercTodas, sinaisRecentes, prescricoesAtivas, admRecente] = await Promise.all([
+      const [produtos, intercTodas, sinaisRecentes, prescricoesAtivas, admRecente, moradoresBadge] = await Promise.all([
         api('produtos?select=setor,estoque_atual,estoque_minimo'),
         api('intercorrencias?select=status').catch(()=>[]),
         api('sinais_vitais?select=morador_id,alertas,data_hora&order=data_hora.desc&limit=2000').catch(()=>[]),
         api('prescricoes?select=morador_id,medicamento,horario&ativo=eq.true').catch(()=>[]),
-        api('administracao_medicamentos?select=morador_id,medicamento,horario_previsto,status,data_hora&order=data_hora.desc&limit=500').catch(()=>[])
+        api('administracao_medicamentos?select=morador_id,medicamento,horario_previsto,status,data_hora&order=data_hora.desc&limit=500').catch(()=>[]),
+        api('moradores?select=id,ativo').catch(()=>[])
       ]);
+      // Moradores arquivados (ativo=false) NÃO devem contar no alerta de medicação
+      const moradoresArquivados = new Set(moradoresBadge.filter(m => m.ativo === false).map(m => m.id));
 
       const baixoPorSetor = {};
       produtos.forEach(p=>{
@@ -265,6 +296,7 @@
       const medAdministrado = (medName, moradorId, horario) => admHoje.some(a => a.morador_id === moradorId && norm2(a.medicamento) === norm2(medName) && norm2(a.horario_previsto) === norm2(horario) && norm2(a.status).indexOf('adminis') >= 0);
       const moradoresComPendencia = new Set();
       prescricoesAtivas.forEach(p=>{
+        if(moradoresArquivados.has(p.morador_id)) return; // pula morador arquivado/excluído
         if(!medAdministrado(p.medicamento, p.morador_id, p.horario)) moradoresComPendencia.add(p.morador_id);
       });
 
@@ -512,15 +544,18 @@
     try{
       const hojeSP = new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
       const dataSP = iso => { try{ return new Date(iso).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}); }catch(_e){ return ''; } };
-      const [prescricoes, adm] = await Promise.all([
+      const [prescricoes, adm, moradoresFarm] = await Promise.all([
         api('prescricoes?select=morador_id,morador_nome,medicamento,horario&ativo=eq.true').catch(()=>[]),
-        api('administracao_medicamentos?select=morador_id,medicamento,horario_previsto,status,data_hora&order=data_hora.desc&limit=500').catch(()=>[])
+        api('administracao_medicamentos?select=morador_id,medicamento,horario_previsto,status,data_hora&order=data_hora.desc&limit=500').catch(()=>[]),
+        api('moradores?select=id,ativo').catch(()=>[])
       ]);
       if(token !== viewToken) return;
+      const arquivadosFarm = new Set(moradoresFarm.filter(m => m.ativo === false).map(m => m.id));
       const admHoje = adm.filter(a => dataSP(a.data_hora) === hojeSP);
       const foiDado = (med, mid, horario) => admHoje.some(a => a.morador_id === mid && norm(a.medicamento) === norm(med) && norm(a.horario_previsto) === norm(horario) && norm(a.status).indexOf('adminis') >= 0);
       const pendentes = {};
       prescricoes.forEach(p=>{
+        if(arquivadosFarm.has(p.morador_id)) return; // pula morador arquivado/excluído
         if(!foiDado(p.medicamento, p.morador_id, p.horario)){
           if(!pendentes[p.morador_id]) pendentes[p.morador_id] = {nome:p.morador_nome, meds:[]};
           pendentes[p.morador_id].meds.push(p.medicamento);
