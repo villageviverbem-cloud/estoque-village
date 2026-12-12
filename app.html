@@ -557,11 +557,22 @@ Culpa
       prescricoes.forEach(p=>{
         if(arquivadosFarm.has(p.morador_id)) return; // pula morador arquivado/excluído
         if(!foiDado(p.medicamento, p.morador_id, p.horario)){
-          if(!pendentes[p.morador_id]) pendentes[p.morador_id] = {nome:p.morador_nome, meds:[]};
-          pendentes[p.morador_id].meds.push(p.medicamento);
+          if(!pendentes[p.morador_id]) pendentes[p.morador_id] = {nome:p.morador_nome, meds:{}};
+          const med = p.medicamento || 'Medicamento';
+          if(!pendentes[p.morador_id].meds[med]) pendentes[p.morador_id].meds[med] = [];
+          const h = String(p.horario||'').trim();
+          if(h && pendentes[p.morador_id].meds[med].indexOf(h) === -1) pendentes[p.morador_id].meds[med].push(h);
         }
       });
-      const lista = Object.keys(pendentes).map(id => ({id, nome:pendentes[id].nome, meds:pendentes[id].meds}));
+      // Agrupa por remédio e junta os horários: "QUETIAPINA (08h, 14h, 20h)"
+      const lista = Object.keys(pendentes).map(id => {
+        const medsObj = pendentes[id].meds;
+        const medsTxt = Object.keys(medsObj).map(med => {
+          const hs = medsObj[med].slice().sort();
+          return med + (hs.length ? ' (' + hs.join(', ') + ')' : '');
+        });
+        return {id, nome:pendentes[id].nome, meds:medsTxt};
+      });
       const area = document.getElementById('setor-alerta-area');
       if(!area || !lista.length) return;
       const linhas = lista.map(m => `<a class="opcao" href="#medicacoes-${esc(m.id)}" style="border:2px solid #b8860b;background:#fff8e6">
